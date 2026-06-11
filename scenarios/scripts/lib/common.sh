@@ -99,7 +99,6 @@ start_locust() {
     local cmd=("${locust_bin}" -f "${LOCUST_FILE}" --headless --host "${LOCUST_HOST}"
         -u "${LOCUST_USERS}" -r "${LOCUST_SPAWN_RATE}"
         --csv "${csv_prefix}" --csv-full-history)
-    [[ -n "${WORKLOAD_PROFILE}" ]] && cmd+=(--config "${WORKLOAD_PROFILE}")
     [[ -n "${run_time}" ]] && cmd+=(-t "${run_time}")
     log_info "Starting Locust: users=${LOCUST_USERS}, spawn_rate=${LOCUST_SPAWN_RATE}"
     "${cmd[@]}" > "${RUN_DIR}/locust_stdout.log" 2>&1 &
