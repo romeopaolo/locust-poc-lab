@@ -150,6 +150,40 @@ make k3d-up
 
 ---
 
+## 7. GKE Quota Exceeded
+
+**Symptoms:** `make gke-up` fails with `GCE_QUOTA_EXCEEDED` for `CPUS`, `SSD_TOTAL_GB`, or `IN_USE_ADDRESSES`. A partial cluster may still exist and keep consuming quota.
+
+**Common cause:** `GKE_REGION` creates `GKE_NODE_COUNT` nodes **per zone**, not total. Default `GKE_NODE_COUNT=3` in a 3-zone region → **9 nodes**, not 3.
+
+| Mode | Default footprint (`3 × e2-standard-8`, 100 GB disks) |
+|---|---|
+| `GKE_ZONE` (zonal) | 3 nodes — **24 vCPUs**, **300 GB SSD**, **4 IPs** |
+| `GKE_REGION` (regional) | ~9 nodes — **72 vCPUs**, **900 GB SSD**, **9+ IPs** |
+
+**Check quota** (uses region from `infra/gke/environment`):
+
+```bash
+REGION="$(grep -E '^GKE_REGION=' infra/gke/environment | cut -d= -f2)"
+[[ -z "${REGION}" ]] && REGION="$(grep -E '^GKE_ZONE=' infra/gke/environment | cut -d= -f2 | sed 's/-[a-z]$//')"
+gcloud compute regions describe "${REGION}" \
+  --format="table(quotas.metric:label=METRIC,quotas.usage:label=USAGE,quotas.limit:label=LIMIT)" \
+  | grep -E 'CPUS|SSD_TOTAL_GB|IN_USE_ADDRESSES'
+```
+
+Ensure `USAGE + cluster footprint ≤ LIMIT` for each row.
+
+**Fixes:**
+
+| Cause | Fix |
+|---|---|
+| Used `GKE_REGION` by mistake | Switch to `GKE_ZONE` (e.g. `europe-southwest1-a`) |
+| Quota too low | Request increase in [GCP Quotas](https://console.cloud.google.com/iam-admin/quotas), or pick another region |
+| Failed cluster still running | `make gke-down` |
+| Sizing too large | Lower `GKE_NODE_COUNT`, `GKE_MACHINE_TYPE`, or `GKE_DISK_SIZE_GB` |
+
+---
+
 ## General Tips
 
 - **Run validation first:** `make validate` checks all project files for syntax errors.

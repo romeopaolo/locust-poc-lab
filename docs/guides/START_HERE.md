@@ -26,7 +26,7 @@ Deploy Redis Enterprise Operator and OSS Redis on a local k3d cluster, then run 
 
 **[GKE Deployment Guide](GKE_DEPLOYMENT_GUIDE.md)** — Quick deploy plus step-by-step walkthrough for running the same k8s path on Google Kubernetes Engine.
 
-- **Prerequisites:** `gcloud`, `kubectl`, Python 3.10+, active Google Cloud project
+- **Prerequisites:** `gcloud`, `kubectl`, `gke-gcloud-auth-plugin`, Python 3.10+, active Google Cloud project with billing; default zonal cluster (`GKE_ZONE`, 3 × `e2-standard-8`) needs ≥ 24 vCPUs, ≥ 300 GB SSD, ≥ 4 IPs free in the region
 - **Platforms:** Redis Enterprise Operator vs OSS Redis + Sentinel on GKE
 - **Scenarios:** Steady-state baseline, primary pod kill
 

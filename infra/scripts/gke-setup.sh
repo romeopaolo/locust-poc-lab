@@ -49,7 +49,7 @@ configure_defaults() {
         GKE_ZONE="${GKE_ZONE:-us-central1-a}"
     fi
     GKE_NODE_COUNT="${GKE_NODE_COUNT:-3}"
-    GKE_MACHINE_TYPE="${GKE_MACHINE_TYPE:-e2-standard-4}"
+    GKE_MACHINE_TYPE="${GKE_MACHINE_TYPE:-e2-standard-8}"
     GKE_DISK_SIZE_GB="${GKE_DISK_SIZE_GB:-100}"
     GKE_DISK_TYPE="${GKE_DISK_TYPE:-pd-balanced}"
     GKE_RELEASE_CHANNEL="${GKE_RELEASE_CHANNEL:-regular}"
@@ -80,6 +80,11 @@ check_prerequisites() {
             missing=1
         fi
     done
+
+    if ! command -v gke-gcloud-auth-plugin &>/dev/null; then
+        error "gke-gcloud-auth-plugin is not installed. Run 'gcloud components install gke-gcloud-auth-plugin' and try again."
+        missing=1
+    fi
 
     ACTIVE_ACCOUNT="$(gcloud auth list --filter=status:ACTIVE --format='value(account)' 2>/dev/null | head -n 1 || true)"
     if [[ -z "${ACTIVE_ACCOUNT}" ]]; then

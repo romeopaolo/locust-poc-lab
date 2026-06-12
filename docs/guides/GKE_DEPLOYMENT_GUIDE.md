@@ -3,7 +3,7 @@
 **Purpose:** Run the Kubernetes comparison path on Google Kubernetes Engine (GKE), then execute the baseline and primary-kill scenarios against OSS Redis on k8s.
 **Output:** A working GKE cluster, deployed Redis stacks, baseline + failover evidence packs, and a clean teardown.
 **Time budget:** 75–90 minutes for a first run.
-**Cost:** Roughly **$0.45-$0.75/hour** for the default cluster (`3 x e2-standard-4`, `100 GB pd-balanced` per node). Billing continues until you run `make gke-down`.
+**Cost:** Roughly **$0.90-$1.50/hour** for the default cluster (`3 x e2-standard-8`, `100 GB pd-balanced` per node). Billing continues until you run `make gke-down`.
 **Source:** [POC Lab Execution Blueprint](../POC_LAB_EXECUTION_BLUEPRINT.md), Motion A (k8s path), [Kubernetes Comparison Lab](K8S_COMPARISON_LAB.md).
 
 > ⚠️ **Billing warning:** `make k8s-down` removes Redis resources, but the GKE cluster still bills until `make gke-down` completes.
@@ -14,7 +14,7 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ GKE cluster: locust-poc-lab (default: 3 x e2-standard-4)    │
+│ GKE cluster: locust-poc-lab (default: 3 x e2-standard-8)    │
 │                                                              │
 │  ┌─────────────────────┐  ┌───────────────────────────────┐  │
 │  │ ns: redis-enterprise│  │ ns: redis-oss                │  │
@@ -64,13 +64,16 @@ make k8s-down && make gke-down
 ```bash
 gcloud version
 kubectl version --client
+command -v gke-gcloud-auth-plugin
 python3 --version
 git status -sb
 ```
 
-**Expected output:** Version information prints for `gcloud`, `kubectl`, and `python3`; `git status -sb` confirms you are in this repo.
+**Expected output:** Version information prints for `gcloud`, `kubectl`, and `python3`; `command -v gke-gcloud-auth-plugin` prints a path; `git status -sb` confirms you are in this repo.
 
 > **Troubleshooting:** If `gcloud` or `kubectl` is missing, install it before continuing; `make gke-up` exits early when prerequisites are missing.
+>
+> **`gke-gcloud-auth-plugin`:** GKE uses this binary for `kubectl` authentication. If `command -v` prints nothing, install it with `gcloud components install gke-gcloud-auth-plugin`, then reopen your shell. Without it, the cluster may be created but `kubectl` fails with `executable gke-gcloud-auth-plugin not found`.
 
 ### 0.2 Verify Google Cloud auth and active project
 
@@ -102,7 +105,11 @@ grep -E '^GKE_(ZONE|REGION|NODE_COUNT|MACHINE_TYPE|DISK_SIZE_GB|DISK_TYPE)' infr
 
 **Expected output:** A small block showing the cluster location and sizing you are about to pay for.
 
-> **Troubleshooting:** Set **either** `GKE_ZONE` **or** `GKE_REGION`, not both; `gke-setup.sh` exits with an error if both are set.
+Set **either** `GKE_ZONE` **or** `GKE_REGION`, not both. With `GKE_REGION`, `GKE_NODE_COUNT` is **per zone** (default `3` → ~9 nodes).
+
+### 0.5 Verify GCP quota
+
+Default zonal setup (`GKE_ZONE`, 3 × `e2-standard-8`): **≥ 24 vCPUs**, **≥ 300 GB SSD**, **≥ 4 IPs** free in the region. Sized for REC + OSS Redis (3 × 2 vCPU / 4 Gi each, anti-affinity). With `GKE_REGION`, multiply by ~3.
 
 ---
 
@@ -179,7 +186,7 @@ make k8s-re-status
 
 **Expected output:** A `rec-poc-lab` cluster in `Running` state, an active `redb-poc-lab`, and three REC pods in `Running` status.
 
-> **Troubleshooting:** REC pods can take several minutes to settle. If pods stay `Pending`, inspect node capacity and project quotas before retrying.
+> **Troubleshooting:** REC pods can take several minutes to settle. If pods stay `Pending`, inspect node capacity before retrying.
 
 ### 2.3 Deploy OSS Redis with Sentinel
 
@@ -377,6 +384,6 @@ make gke-status
 | `GKE_ZONE` | `us-central1-a` | Zonal deployment target |
 | `GKE_REGION` | unset | Regional deployment target (use instead of zone) |
 | `GKE_NODE_COUNT` | `3` | Worker node count |
-| `GKE_MACHINE_TYPE` | `e2-standard-4` | Per-node CPU/RAM profile |
+| `GKE_MACHINE_TYPE` | `e2-standard-8` | Per-node CPU/RAM profile |
 | `GKE_DISK_SIZE_GB` | `100` | Per-node persistent disk size |
 | `GKE_DISK_TYPE` | `pd-balanced` | Per-node disk type |

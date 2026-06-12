@@ -70,7 +70,9 @@ Pick the path that matches your situation, then follow the linked guide.
 | Everything from Path A | See above |
 | gcloud CLI installed | gcloud version |
 | GCP project with billing enabled | gcloud config get-value project, then confirm billing is enabled for that project in GCP |
+| GCP quota for default **zonal** cluster (`GKE_ZONE`, 3 × `e2-standard-8`) | ≥ 24 vCPUs, ≥ 300 GB SSD, ≥ 4 IPs free in the region (`GKE_REGION` ≈ ×3) |
 | kubectl installed | kubectl version --client |
+| `gke-gcloud-auth-plugin` installed | `command -v gke-gcloud-auth-plugin` |
 
 👉 **Go to **[**docs/guides/GKE_DEPLOYMENT_GUIDE.md**](docs/guides/GKE_DEPLOYMENT_GUIDE.md) (use `make gke-up` to create the cluster, `make gke-status` to verify it, and `make gke-down` when finished)
 
