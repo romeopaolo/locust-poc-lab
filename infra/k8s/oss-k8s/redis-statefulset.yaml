@@ -118,7 +118,6 @@ spec:
         name: data
       spec:
         accessModes: ["ReadWriteOnce"]
-        storageClassName: ""  # Use cluster default StorageClass (GKE: typically standard-rwo)
         resources:
           requests:
             storage: 5Gi
