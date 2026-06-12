@@ -23,7 +23,7 @@
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
       "id": 1,
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
           "unit": "ops",
@@ -38,7 +38,7 @@
           "refId": "A"
         },
         {
-          "expr": "locust_requests_current_rps",
+          "expr": "locust_requests_current_rps * on(instance) group_left() locust_up",
           "legendFormat": "Locust RPS (client)",
           "refId": "B"
         }
@@ -49,7 +49,7 @@
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
       "id": 2,
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
@@ -59,17 +59,17 @@
       },
       "targets": [
         {
-          "expr": "locust_requests_avg_response_time",
+          "expr": "locust_requests_avg_response_time * on(instance) group_left() locust_up",
           "legendFormat": "p50 (avg)",
           "refId": "A"
         },
         {
-          "expr": "locust_requests_current_response_time_percentile_95",
+          "expr": "locust_requests_current_response_time_percentile_95 * on(instance) group_left() locust_up",
           "legendFormat": "p95",
           "refId": "B"
         },
         {
-          "expr": "locust_requests_current_response_time_percentile_99",
+          "expr": "locust_requests_current_response_time_percentile_99 * on(instance) group_left() locust_up",
           "legendFormat": "p99",
           "refId": "C"
         }
@@ -80,7 +80,7 @@
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "id": 3,
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -91,7 +91,7 @@
       },
       "targets": [
         {
-          "expr": "locust_requests_current_fail_per_sec",
+          "expr": "locust_requests_current_fail_per_sec * on(instance) group_left() locust_up",
           "legendFormat": "Errors/sec (client)",
           "refId": "A"
         },
@@ -107,7 +107,7 @@
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "id": 4,
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
@@ -133,7 +133,7 @@
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
       "id": 5,
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -159,7 +159,7 @@
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
       "id": 6,
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
@@ -193,7 +193,7 @@
       {
         "allValue": ".*",
         "current": { "selected": true, "text": "All", "value": "$__all" },
-        "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
         "definition": "label_values(redis_up, topology)",
         "hide": 0,
         "includeAll": true,

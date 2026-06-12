@@ -58,6 +58,7 @@ services:
       - REDIS_ADDR=${REDIS_ADDR_OSS_SENTINEL:-redis://redis-primary:6379}
     networks:
       - obs-net
+      - oss-sentinel-net
 
   redis-exporter-oss-cluster:
     image: oliver006/redis_exporter:v1.62.0
@@ -92,7 +93,9 @@ services:
     ports:
       - "9646:9646"
     environment:
-      - LOCUST_EXPORTER_URI=${LOCUST_URI:-http://localhost:8089}
+      - LOCUST_EXPORTER_URI=${LOCUST_URI:-http://host.docker.internal:8089}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - obs-net
 
@@ -103,4 +106,7 @@ volumes:
 networks:
   obs-net:
     driver: bridge
+  oss-sentinel-net:
+    external: true
+    name: oss-sentinel_sentinel-net
 

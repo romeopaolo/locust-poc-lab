@@ -96,7 +96,7 @@ start_locust() {
             return 1
         fi
     fi
-    local cmd=("${locust_bin}" -f "${LOCUST_FILE}" --headless --host "${LOCUST_HOST}"
+    local cmd=("${locust_bin}" -f "${LOCUST_FILE}" --autostart --autoquit 0 --host "${LOCUST_HOST}"
         -u "${LOCUST_USERS}" -r "${LOCUST_SPAWN_RATE}"
         --csv "${csv_prefix}" --csv-full-history)
     [[ -n "${run_time}" ]] && cmd+=(-t "${run_time}")
