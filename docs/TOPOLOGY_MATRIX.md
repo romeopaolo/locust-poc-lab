@@ -13,7 +13,7 @@ The following five architectures form the complete Day-1 comparison matrix. Each
 | 2 | Redis Enterprise Operator on k8s | Kubernetes | 3 pods | 1 per shard | 2 vCPU | 4 GB | AOF every 1 sec | TLS off (optional enable) | Pairs with #5 |
 | 3 | OSS Redis with Sentinel on VMs | VM (Docker containers) | 3 (1 primary + 2 replicas) + 3 Sentinels | 2 | 1 vCPU | 2 GB | AOF every 1 sec | TLS off (optional enable) | Pairs with #1 (HA comparison) |
 | 4 | OSS Redis Cluster on VMs | VM (Docker containers) | 6 (3 primaries + 3 replicas) | 1 per primary | 1 vCPU | 2 GB | AOF every 1 sec | TLS off (optional enable) | Pairs with #1 (Cluster comparison) |
-| 5 | OSS Redis on k8s (operator or chart) | Kubernetes | 3 pods (1 primary + 2 replicas) + 3 Sentinel pods | 2 | 1 vCPU | 2 GB | AOF every 1 sec | TLS off (optional enable) | Pairs with #2 |
+| 5 | OSS Redis on k8s (operator or chart) | Kubernetes | 3 pods (1 primary + 2 replicas) + 3 Sentinel pods | 2 | 2 vCPU | 4 GB | AOF every 1 sec | TLS off (optional enable) | Pairs with #2 |
 
 ### Resource totals for local development
 
@@ -23,7 +23,7 @@ The following five architectures form the complete Day-1 comparison matrix. Each
 | #2 RE Operator on k8s | 6 vCPU | 12 GB | No | Yes (tight) |
 | #3 OSS Sentinel on VMs | 3 vCPU + Sentinels | 6 GB + Sentinels | Marginal | Yes |
 | #4 OSS Cluster on VMs | 6 vCPU | 12 GB | No | Yes (tight) |
-| #5 OSS on k8s | 3 vCPU + Sentinels | 6 GB + Sentinels | Marginal | Yes |
+| #5 OSS on k8s | 6 vCPU + Sentinels | 12 GB + Sentinels | No | Yes (tight) |
 
 > **Recommendation:** Allocate at least 16 GB RAM and 6 vCPU to Docker Desktop for any comparison pair. A machine with 32 GB RAM is strongly preferred when running both sides of a comparison simultaneously.
 

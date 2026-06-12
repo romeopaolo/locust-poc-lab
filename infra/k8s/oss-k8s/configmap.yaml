@@ -3,7 +3,7 @@
 # Topology matrix spec:
 #   - 3 Redis pods (1 primary + 2 replicas)
 #   - 3 Sentinel pods
-#   - 1 vCPU, 2 GB RAM per pod
+#   - 2 vCPU, 4 GB RAM per pod (matches REC k8s pairing)
 #   - AOF every 1 sec
 #   - TLS off
 

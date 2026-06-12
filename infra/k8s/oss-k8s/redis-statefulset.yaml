@@ -4,7 +4,7 @@
 # Pod-0 starts as primary; pods 1-2 replicate from pod-0.
 # Sentinel handles promotion if pod-0 fails.
 #
-# Resources per pod: 1 vCPU, 2 GB RAM (topology matrix)
+# Resources per pod: 2 vCPU, 4 GB RAM (matches REC / topology matrix k8s pairing)
 
 apiVersion: v1
 kind: Service
@@ -62,7 +62,18 @@ spec:
       labels:
         app: redis
         app.kubernetes.io/part-of: locust-poc-lab
+        redis.io/cluster: redis-poc-lab
+        redis.io/role: node
     spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: redis
+                  redis.io/cluster: redis-poc-lab
+                  redis.io/role: node
+              topologyKey: kubernetes.io/hostname
       initContainers:
         - name: init-redis
           image: redis:7.4
@@ -91,11 +102,11 @@ spec:
               name: redis
           resources:
             requests:
-              cpu: "1"
-              memory: 2Gi
+              cpu: "2"
+              memory: 4Gi
             limits:
-              cpu: "1"
-              memory: 2Gi
+              cpu: "2"
+              memory: 4Gi
           volumeMounts:
             - name: data
               mountPath: /data

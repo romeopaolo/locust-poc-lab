@@ -31,6 +31,16 @@ spec:
       cpu: "2"
       memory: 4Gi
 
+  # Spread REC nodes across Kubernetes nodes (operator default)
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app: redis-enterprise
+            redis.io/cluster: rec-poc-lab
+            redis.io/role: node
+        topologyKey: kubernetes.io/hostname
+
   # Persistence volume for AOF and snapshots
   persistentSpec:
     enabled: true
