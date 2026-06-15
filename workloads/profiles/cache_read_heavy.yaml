@@ -5,7 +5,7 @@ workload:
   connection:
     connection_mode: "standalone"
     host: "localhost"
-    port: 6380
+    port: "${REDIS_PORT}"
     password: "${REDIS_PASSWORD}"
     db: 0
     ssl: false

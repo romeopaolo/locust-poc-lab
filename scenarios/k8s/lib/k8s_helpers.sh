@@ -19,30 +19,25 @@ K8S_SENTINEL_PORT="${K8S_SENTINEL_PORT:-26379}"
 K8S_LOCAL_REDIS_PORT="${K8S_LOCAL_REDIS_PORT:-16379}"
 K8S_LOCAL_SENTINEL_PORT="${K8S_LOCAL_SENTINEL_PORT:-16380}"
 
-# Override LOCUST_HOST to point at port-forwarded Redis
+# Override LOCUST_HOST and workload profile port to port-forwarded Redis
 LOCUST_HOST="${LOCUST_HOST:-redis://localhost:${K8S_LOCAL_REDIS_PORT}}"
+export REDIS_PORT="${K8S_LOCAL_REDIS_PORT}"
 
 # Track port-forward PIDs for cleanup
 _PF_PIDS=()
+_PF_WATCHDOG_PID=""
+_PF_WATCH_TARGET=""
 
-# ── Port-forward management ──────────────────────────────────────────────────
-
-start_port_forward() {
-    local service="$1" local_port="$2" remote_port="$3" label="${4:-}"
-    log_info "Starting port-forward: ${service} ${local_port}:${remote_port} in ${K8S_NAMESPACE}"
+_launch_port_forward() {
+    local service="$1" local_port="$2" remote_port="$3"
     kubectl port-forward "svc/${service}" "${local_port}:${remote_port}" \
         -n "${K8S_NAMESPACE}" > /dev/null 2>&1 &
-    local pf_pid=$!
-    _PF_PIDS+=("${pf_pid}")
-    sleep 2
-    if ! kill -0 "${pf_pid}" 2>/dev/null; then
-        log_error "Port-forward failed for ${service}"
-        return 1
-    fi
-    log_ok "Port-forward active: localhost:${local_port} → ${service}:${remote_port} (PID: ${pf_pid})"
+    echo $!
 }
 
-stop_port_forwards() {
+_kill_port_forward() {
+    local service="$1" local_port="$2" remote_port="$3"
+    pkill -f "kubectl port-forward svc/${service} ${local_port}:${remote_port} -n ${K8S_NAMESPACE}" 2>/dev/null || true
     for pid in "${_PF_PIDS[@]:-}"; do
         if [[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null; then
             kill "${pid}" 2>/dev/null || true
@@ -50,6 +45,68 @@ stop_port_forwards() {
         fi
     done
     _PF_PIDS=()
+}
+
+_ensure_port_forward_watchdog() {
+    local service="$1" local_port="$2" remote_port="$3"
+    _PF_WATCH_TARGET="${service}:${local_port}:${remote_port}"
+    if [[ -n "${_PF_WATCHDOG_PID:-}" ]] && kill -0 "${_PF_WATCHDOG_PID}" 2>/dev/null; then
+        return 0
+    fi
+    (
+        local target="${service}:${local_port}:${remote_port}"
+        while [[ "${_PF_WATCH_TARGET}" == "${target}" ]]; do
+            sleep 5
+            if redis-cli -p "${local_port}" PING >/dev/null 2>&1; then
+                continue
+            fi
+            log_warn "Port-forward unhealthy on localhost:${local_port} — restarting"
+            pkill -f "kubectl port-forward svc/${service} ${local_port}:${remote_port} -n ${K8S_NAMESPACE}" 2>/dev/null || true
+            kubectl port-forward "svc/${service}" "${local_port}:${remote_port}" \
+                -n "${K8S_NAMESPACE}" > /dev/null 2>&1 &
+            sleep 2
+        done
+    ) &
+    _PF_WATCHDOG_PID=$!
+}
+
+# ── Port-forward management ──────────────────────────────────────────────────
+
+start_port_forward() {
+    local service="$1" local_port="$2" remote_port="$3" label="${4:-}"
+    log_info "Starting port-forward: ${service} ${local_port}:${remote_port} in ${K8S_NAMESPACE}"
+    local pf_pid
+    pf_pid=$(_launch_port_forward "${service}" "${local_port}" "${remote_port}")
+    _PF_PIDS+=("${pf_pid}")
+    sleep 2
+    if ! kill -0 "${pf_pid}" 2>/dev/null; then
+        log_error "Port-forward failed for ${service}"
+        return 1
+    fi
+    log_ok "Port-forward active: localhost:${local_port} → ${service}:${remote_port} (PID: ${pf_pid})"
+    _ensure_port_forward_watchdog "${service}" "${local_port}" "${remote_port}"
+}
+
+stop_port_forwards() {
+    local watch_target="${_PF_WATCH_TARGET}"
+    _PF_WATCH_TARGET=""
+    if [[ -n "${_PF_WATCHDOG_PID:-}" ]] && kill -0 "${_PF_WATCHDOG_PID}" 2>/dev/null; then
+        kill "${_PF_WATCHDOG_PID}" 2>/dev/null || true
+        wait "${_PF_WATCHDOG_PID}" 2>/dev/null || true
+        _PF_WATCHDOG_PID=""
+    fi
+    if [[ -n "${watch_target}" ]]; then
+        IFS=: read -r svc local_port remote_port <<< "${watch_target}"
+        _kill_port_forward "${svc}" "${local_port}" "${remote_port}"
+    else
+        for pid in "${_PF_PIDS[@]:-}"; do
+            if [[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null; then
+                kill "${pid}" 2>/dev/null || true
+                wait "${pid}" 2>/dev/null || true
+            fi
+        done
+        _PF_PIDS=()
+    fi
     log_info "All port-forwards stopped"
 }
 
