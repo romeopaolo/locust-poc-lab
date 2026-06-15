@@ -33,6 +33,19 @@ setup_run_dir() {
     mkdir -p "${RUN_DIR}"
     export RUN_DIR RUN_ID="${run_id}"
     log_info "Run directory: ${RUN_DIR}"
+
+    if [[ -n "${LAB_SESSION_ID:-}" ]]; then
+        cat > "${RUN_DIR}/lab_session.json" <<LABEOF
+{
+  "lab_session_id": "${LAB_SESSION_ID}",
+  "scenario": "${scenario_name}",
+  "platform": "${PLATFORM}",
+  "run_id": "${run_id}",
+  "created_at": "$(ts_now)"
+}
+LABEOF
+        log_info "Tagged with lab session: ${LAB_SESSION_ID}"
+    fi
 }
 
 check_environment() {

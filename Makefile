@@ -1,6 +1,7 @@
 .PHONY: help setup lint clean export-summary test-smoke demo
 .PHONY: re-up re-down re-status
-.PHONY: k8s-scenario-baseline k8s-scenario-primary-kill
+.PHONY: k8s-scenario-baseline k8s-scenario-primary-kill k8s-scenario-primary-kill-re
+.PHONY: k8s-primary-kill-lab k8s-compare-primary-kill k8s-list-comparisons
 .PHONY: oss-sentinel-up oss-sentinel-down oss-sentinel-status
 .PHONY: oss-cluster-up oss-cluster-down oss-cluster-status
 .PHONY: vm-up vm-down vm-status
@@ -182,6 +183,40 @@ k8s-scenario-baseline: ## Run k8s baseline scenario (requires k8s-oss-up). Usage
 
 k8s-scenario-primary-kill: ## Run k8s primary kill scenario (requires k8s-oss-up). Usage: make k8s-scenario-primary-kill LOCUST_FILE=workloads/locustfiles/cache_read_heavy.py
 	@bash scenarios/k8s/02_primary_kill.sh
+
+k8s-scenario-primary-kill-re: ## Run k8s Redis Software primary kill (requires k8s-re-up). Usage: make k8s-scenario-primary-kill-re LOCUST_FILE=workloads/locustfiles/cache_read_heavy.py
+	@bash scenarios/k8s/02_primary_kill_re.sh
+
+# Run OSS + Redis Software primary-kill scenarios, then save a timestamped comparison.
+# Optional: LAB_SESSION_ID=my-run-01  SKIP_OSS=1  SKIP_RE=1  SKIP_COMPARE=1
+k8s-primary-kill-lab: ## Run OSS + RE primary-kill scenarios and save comparison under results/comparisons/
+	@bash scenarios/k8s/run_primary_kill_comparison.sh
+
+# Compare primary-kill runs. Saves to results/comparisons/<id>/ (never overwrites prior comparisons).
+# Optional: LAB_SESSION_ID=...  RE_RUN_DIR=results/...  OSS_RUN_DIR=results/...
+k8s-compare-primary-kill: ## Compare Redis Software vs OSS primary-kill runs and archive the report
+	@SKIP_OSS=1 SKIP_RE=1 bash scenarios/k8s/run_primary_kill_comparison.sh
+
+k8s-list-comparisons: ## List archived primary-kill comparison reports
+	@REPO_ROOT="$$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; \
+	COMPARISONS_DIR="$$REPO_ROOT/results/comparisons"; \
+	if [[ ! -d "$$COMPARISONS_DIR" ]]; then \
+		echo "No comparisons yet. Run: make k8s-primary-kill-lab"; \
+		exit 0; \
+	fi; \
+	echo "Archived comparisons (newest first):"; \
+	ls -1dt "$$COMPARISONS_DIR"/primary_kill_* 2>/dev/null | while read -r dir; do \
+		manifest="$$dir/comparison_manifest.json"; \
+		if [[ -f "$$manifest" ]]; then \
+			python3 -c "import json,sys; m=json.load(open(sys.argv[1])); print(f\"  {m.get('comparison_id','?')}: RE={m['baseline']['run_id']} vs OSS={m['candidate']['run_id']}\")" "$$manifest"; \
+		else \
+			echo "  $$(basename "$$dir")"; \
+		fi; \
+	done; \
+	if [[ -L "$$COMPARISONS_DIR/latest" ]]; then \
+		echo ""; \
+		echo "Latest -> $$(readlink "$$COMPARISONS_DIR/latest")"; \
+	fi
 
 # ── K8s OSS Comparison Variants ──────────────────────────────────────
 k8s-sentinel-bitnami-up: ## Deploy Redis Sentinel (Bitnami) on k8s

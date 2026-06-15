@@ -1,8 +1,8 @@
 # GKE Deployment Guide — Quick Deploy + Step-by-Step Lab
 
-**Purpose:** Run the Kubernetes comparison path on Google Kubernetes Engine (GKE), then execute the baseline and primary-kill scenarios against OSS Redis on k8s.
-**Output:** A working GKE cluster, deployed Redis stacks, baseline + failover evidence packs, and a clean teardown.
-**Time budget:** 75–90 minutes for a first run.
+**Purpose:** Run the Kubernetes comparison path on Google Kubernetes Engine (GKE), deploy both Redis Software and OSS Redis on k8s, execute matching primary-kill scenarios, and compare failover evidence.
+**Output:** A working GKE cluster, deployed Redis stacks, OSS + Redis Software failover evidence packs, a side-by-side comparison report, and a clean teardown.
+**Time budget:** 90–120 minutes for a first run (both platforms + comparison).
 **Cost:** Roughly **$0.90-$1.50/hour** for the default cluster (`3 x e2-standard-8`, `100 GB pd-balanced` per node). Billing continues until you run `make gke-down`.
 **Source:** [POC Lab Execution Blueprint](../POC_LAB_EXECUTION_BLUEPRINT.md), Motion A (k8s path), [Kubernetes Comparison Lab](K8S_COMPARISON_LAB.md).
 
@@ -20,7 +20,8 @@
 │  │ ns: redis-enterprise│  │ ns: redis-oss                │  │
 │  │ RE Operator         │  │ redis-0, redis-1, redis-2    │  │
 │  │ REC (3 pods)        │  │ redis-sentinel (3 pods)      │  │
-│  │ REDB                │  │ baseline + primary-kill lab  │  │
+│  │ REDB                │  │ redis-sentinel (3 pods)      │  │
+│  │ primary-kill lab    │  │ primary-kill lab             │  │
 │  └─────────────────────┘  └───────────────────────────────┘  │
 │                                                              │
 │ Locust runs from the host and reaches Redis via port-forward.│
@@ -33,7 +34,11 @@
 
 Before your first run:
 - Copy `infra/gke/environment.example` to `infra/gke/environment` and adjust zone/size settings.
-- If you want the short scenario targets to work as written, export a workload once per shell: `export LOCUST_FILE=workloads/locustfiles/cache_read_heavy.py WORKLOAD_PROFILE=workloads/profiles/cache_read_heavy.yaml`
+- Export the shared Locust workload once per shell:
+
+```bash
+export LOCUST_FILE=workloads/locustfiles/cache_read_heavy.py
+```
 
 ```bash
 # Prereqs
@@ -42,10 +47,10 @@ gcloud auth list && gcloud config get project
 # Create cluster (~5 min)
 make gke-up
 
-# Deploy Redis + run scenarios
+# Deploy both stacks + run paired primary-kill lab (OSS + Redis Software + comparison)
 make k8s-up && make k8s-status
-make k8s-scenario-baseline
-make k8s-scenario-primary-kill
+export LOCUST_FILE=workloads/locustfiles/cache_read_heavy.py
+make k8s-primary-kill-lab
 
 # Teardown ⚠️
 make k8s-down && make gke-down
@@ -228,94 +233,157 @@ make k8s-status
 
 ---
 
-## Phase 3 — Run Scenarios (25 minutes)
+## Phase 3 — Run Scenarios (45 minutes)
 
-### 3.1 Run the k8s baseline scenario
+Each primary-kill scenario runs the same phases: warmup → 10-minute baseline → continuous workload → kill primary → observe recovery → export evidence. Open **http://localhost:8089** during each run to watch Locust live.
 
-```bash
-LOCUST_FILE=workloads/locustfiles/cache_read_heavy.py \
-WORKLOAD_PROFILE=workloads/profiles/cache_read_heavy.yaml \
-  make k8s-scenario-baseline
-```
-
-**Expected output:** The scenario banner prints, the script verifies the k8s environment, warms up, runs the baseline, then saves results under `results/01_baseline_k8s-oss_<timestamp>/`.
-
-> **Troubleshooting:** If you see `LOCUST_FILE must be set`, make sure you included the two environment variables above. If the script warns that the database is empty, seed data with workload traffic before trusting the results.
-
-### 3.2 Verify the baseline run directory
+### 3.1 Run the OSS primary-kill scenario
 
 ```bash
-ls -1dt results/01_baseline_k8s-oss_* | head -n 1
-```
-
-**Expected output:** A single results directory path such as `results/01_baseline_k8s-oss_20260327_141500`.
-
-> **Troubleshooting:** If no directory appears, rerun the baseline and watch for earlier script failures around namespace checks, port-forwarding, or Locust startup.
-
-### 3.3 Run the primary-kill scenario
-
-```bash
-LOCUST_FILE=workloads/locustfiles/cache_read_heavy.py \
+export LOCUST_FILE=workloads/locustfiles/cache_read_heavy.py
 WORKLOAD_PROFILE=workloads/profiles/cache_read_heavy.yaml \
   make k8s-scenario-primary-kill
 ```
 
-**Expected output:** The script records a baseline, deletes `redis-0`, logs the kill event epoch, waits for failover, then saves results under `results/02_primary_kill_k8s-oss_<timestamp>/`.
+**Expected output:** The script records a baseline, deletes `redis-0`, logs the kill event epoch, waits for Sentinel failover, then saves results under `results/02_primary_kill_k8s-oss_<timestamp>/`.
 
 > **Troubleshooting:** If failover times out, run `kubectl get pods -n redis-oss -o wide` and `kubectl get svc -n redis-oss` to confirm the StatefulSet and Sentinel pods recovered.
 
-### 3.4 Verify failover evidence markers
+### 3.2 Verify OSS failover evidence
 
 ```bash
-tail -n 5 "$(ls -1dt results/02_primary_kill_k8s-oss_* | head -n 1)/events.jsonl"
+tail -n 8 "$(ls -1dt results/02_primary_kill_k8s-oss_* | head -n 1)/events.jsonl"
 ```
 
-**Expected output:** Recent event lines include markers such as `primary_kill_start`, `primary_kill_done`, `failover_detected` or `failover_complete`, and post-recovery observation events.
+**Expected output:** Event lines include `primary_kill_start`, `primary_kill_done`, `failover_detected` or `failover_complete`, and post-recovery observation events.
 
-> **Troubleshooting:** If `events.jsonl` is missing, the scenario likely exited early; rerun it and confirm the `redis-oss` namespace is healthy before retrying.
+### 3.3 Run the Redis Software primary-kill scenario
 
-### 3.5 What to watch while the primary dies
+```bash
+export LOCUST_FILE=workloads/locustfiles/cache_read_heavy.py
+WORKLOAD_PROFILE=workloads/profiles/cache_read_heavy_k8s_re.yaml \
+  make k8s-scenario-primary-kill-re
+```
 
-| Metric | GKE OSS Sentinel (expected) |
-|---|---|
-| Throughput drop | Dip during pod recreation + Sentinel election |
-| Error burst | Errors while port-forward reconnects and Sentinel elects a primary |
-| p99 latency spike | Spike during failover, gradual return toward baseline |
-| Recovery time | Usually tens of seconds, depending on pod restart + Sentinel detection |
+**Expected output:** The script port-forwards the `redb-poc-lab` service, runs the same workload shape as OSS, deletes the REC pod hosting the active master shard, waits for recovery (cross-node promotion or pod recreation), then saves results under `results/02_primary_kill_k8s-re_<timestamp>/`. Post-recovery observation defaults to **120 seconds** (override with `POST_RECOVERY_DURATION=300` if you want a longer tail).
+
+> **Troubleshooting:** Confirm Redis Software is healthy with `make k8s-re-status` before running. The REDB must be `active` and the `redb-poc-lab` service must exist in `redis-enterprise`. The scenario auto-loads the REDB password and REC API credentials from Kubernetes secrets (`redb-redb-poc-lab`, `rec-poc-lab`); if PING fails, verify those secrets exist with `kubectl get secrets -n redis-enterprise`. On GKE, recovery often means Kubernetes recreates the deleted REC pod on the **same logical node** — the script detects that path instead of waiting for the master `node_uid` to change permanently.
+
+### 3.4 Verify Redis Software failover evidence
+
+```bash
+tail -n 8 "$(ls -1dt results/02_primary_kill_k8s-re_* | head -n 1)/events.jsonl"
+```
+
+**Expected output:** Event lines include `primary_kill_start`, `failover_detected`, `failover_complete`, and post-recovery observation events.
+
+### 3.5 What to watch during each kill
+
+| Metric | OSS Sentinel on GKE (expected) | Redis Software on GKE (expected) |
+|---|---|---|
+| Throughput drop | Dip during pod recreation + Sentinel election | Brief dip; proxy endpoint usually recovers faster |
+| Error burst | Higher — port-forward + replica write errors common | Lower — REDB proxy handles shard failover |
+| p99 latency spike | Spike during failover, slower return | Shorter spike, faster return |
+| Failover detection | Sentinel quorum (~10–30s typical) | REST API shard role change (often seconds) |
+| Operator action | None (Sentinel automatic) | None (operator automatic) |
+
+Record the **kill event epoch** printed by each script — use it to set Grafana or Locust time ranges for screenshots.
+
+### 3.6 Optional — OSS-only baseline
+
+If you want a standalone steady-state baseline without disruption:
+
+```bash
+WORKLOAD_PROFILE=workloads/profiles/cache_read_heavy.yaml \
+  make k8s-scenario-baseline
+```
+
+Results land in `results/01_baseline_k8s-oss_<timestamp>/`.
 
 ---
 
-## Phase 4 — Compare & Export (10 minutes)
+## Phase 4 — Compare & Export (15 minutes)
 
-### 4.1 Re-export the latest primary-kill summary
+### 4.1 Compare Redis Software vs OSS primary-kill results
+
+**Recommended — one command for both scenarios + archived comparison:**
 
 ```bash
-make export-summary RUN_DIR="$(ls -1dt results/02_primary_kill_k8s-oss_* | head -n 1)"
+export LOCUST_FILE=workloads/locustfiles/cache_read_heavy.py
+make k8s-primary-kill-lab
 ```
 
-**Expected output:** The exporter prints `[OK] JSON summary:` and `[OK] Markdown report:` for the selected run directory.
+This runs OSS and Redis Software primary-kill scenarios under a shared `LAB_SESSION_ID`, tags each run with `lab_session.json`, and saves the comparison under `results/comparisons/<session_id>/`.
 
-> **Troubleshooting:** If the shell expands to nothing, verify that the primary-kill run completed and created a `results/02_primary_kill_k8s-oss_*` directory.
-
-### 4.2 Review the human-readable report
+**Compare only** (after scenarios already ran):
 
 ```bash
+# Latest RE + OSS runs (fallback when no session tag exists)
+make k8s-compare-primary-kill
+
+# Re-compare or compare a specific paired session
+LAB_SESSION_ID=primary_kill_20260615_171756 make k8s-compare-primary-kill
+
+# Compare explicit run directories
+RE_RUN_DIR=results/02_primary_kill_k8s-re_<timestamp> \
+OSS_RUN_DIR=results/02_primary_kill_k8s-oss_<timestamp> \
+LAB_SESSION_ID=my_comparison_v2 \
+  make k8s-compare-primary-kill
+```
+
+**List archived comparisons:**
+
+```bash
+make k8s-list-comparisons
+```
+
+**Expected output:** Each comparison directory contains `comparison_report.md`, `comparison_report.json`, and `comparison_manifest.json` linking the paired runs. `results/comparisons/latest` points to the most recent comparison; `comparison_report.md` at the repo root is a copy for quick access.
+
+To compare specific runs manually:
+
+```bash
+python3 -m tooling.compare_runs \
+  results/02_primary_kill_k8s-re_<timestamp>/run_summary.json \
+  results/02_primary_kill_k8s-oss_<timestamp>/run_summary.json \
+  --format both \
+  --output-dir results/comparisons/my_manual_comparison \
+  --comparison-id my_manual_comparison
+```
+
+### 4.2 Review individual run summaries
+
+```bash
+sed -n '1,80p' "$(ls -1dt results/02_primary_kill_k8s-re_* | head -n 1)/run_summary.md"
 sed -n '1,80p' "$(ls -1dt results/02_primary_kill_k8s-oss_* | head -n 1)/run_summary.md"
 ```
 
-**Expected output:** A markdown report showing latency, throughput, errors, timeline markers, and evidence file links.
+**Expected output:** Each report shows latency, throughput, errors, timeline markers, and evidence file links for its platform.
 
-> **Troubleshooting:** If `run_summary.md` is missing, rerun the export command above or inspect the scenario output for earlier exporter errors.
+### 4.3 Re-export a run summary (if needed)
 
-### 4.3 Metrics to compare in your scorecard
+```bash
+make export-summary RUN_DIR="$(ls -1dt results/02_primary_kill_k8s-oss_* | head -n 1)"
+make export-summary RUN_DIR="$(ls -1dt results/02_primary_kill_k8s-re_* | head -n 1)"
+```
+
+### 4.4 Answer the scorecard questions
+
+Open both `run_summary.md` files and fill in [POC Scorecard Template](../templates/POC_SCORECARD_TEMPLATE.md):
+
+1. **What happened?** — Describe how each platform responded to the primary kill.
+2. **What did the application feel?** — Compare error counts, latency spikes, and recovery duration.
+3. **Which platform recovered faster/simpler?** — Use `make k8s-compare-primary-kill` output as evidence.
+
+### 4.5 Metrics to compare
 
 | Metric | Where to find it | What it tells you |
 |---|---|---|
-| Time to first error | `events.jsonl` around `primary_kill_start` | How quickly the client noticed the outage |
-| Time to recover to 95% throughput | `locust_stats_history.csv` | How long the app stayed degraded |
-| Peak p99 latency | `run_summary.json` | Worst-case user experience during failover |
+| Failover duration | `events.jsonl` → `failover_complete` detail | Infrastructure recovery time |
+| Time to first error | `events.jsonl` around `primary_kill_start` | How quickly the client noticed disruption |
+| Peak p99 latency | `run_summary.json` → `latency_percentiles_ms.p99` | Worst-case user experience during failover |
 | Total errors | `run_summary.json` → `errors.total_failures` | Overall client impact |
-| Operator effort | Your notes | How much manual intervention GKE + Sentinel required |
+| Error rate | `run_summary.json` → `errors.error_rate` | Normalized client impact across run length |
+| Operator effort | Your notes | Manual steps required on GKE |
 
 ---
 
@@ -361,8 +429,12 @@ make gke-status
 | `make k8s-re-up` / `k8s-re-down` / `k8s-re-status` | Redis Enterprise Operator on k8s |
 | `make k8s-oss-up` / `k8s-oss-down` / `k8s-oss-status` | OSS Redis with Sentinel on k8s |
 | `make k8s-up` / `k8s-down` / `k8s-status` | Both k8s stacks together |
-| `make k8s-scenario-baseline` | Run the k8s baseline scenario |
-| `make k8s-scenario-primary-kill` | Run the k8s primary-kill scenario |
+| `make k8s-scenario-baseline` | Run the k8s OSS baseline scenario (optional) |
+| `make k8s-primary-kill-lab` | Run OSS + RE primary-kill scenarios and archive comparison |
+| `make k8s-scenario-primary-kill` | Run the k8s OSS primary-kill scenario only |
+| `make k8s-scenario-primary-kill-re` | Run the k8s Redis Software primary-kill scenario only |
+| `make k8s-compare-primary-kill` | Compare and archive Redis Software vs OSS primary-kill summaries |
+| `make k8s-list-comparisons` | List archived comparison reports |
 | `make export-summary RUN_DIR=...` | Re-export a run summary |
 
 ## Quick Reference: Results Artifacts

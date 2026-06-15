@@ -32,8 +32,15 @@ __pycache__/
 .venv/
 
 # Results (run-specific output)
-results/
+results/*
 !results/.gitkeep
+!results/comparisons/
+results/comparisons/*
+!results/comparisons/README.md
 !examples/results/
 examples/results/*
 !examples/results/sample_results_report.html
+
+# Generated comparison copies at repo root
+comparison_report.md
+comparison_report.json
